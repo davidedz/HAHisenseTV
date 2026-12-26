@@ -52,17 +52,10 @@ class VidaaRemote(VidaaEntity, RemoteEntity):
         return code
 
     async def async_turn_on(self, **kwargs: Any) -> None:
-        mac = self.coordinator.mac
-        if mac:
-            from vidaa.wol import send_wol
-
-            await self.hass.async_add_executor_job(send_wol, mac)
-        await self.coordinator.tv.async_power_on()
-        await self.coordinator.async_request_refresh()
+        await self.coordinator.async_turn_on()
 
     async def async_turn_off(self, **kwargs: Any) -> None:
-        await self.coordinator.tv.async_power_off()
-        await self.coordinator.async_request_refresh()
+        await self.coordinator.async_turn_off()
 
     async def async_send_command(self, command: Iterable[str], **kwargs: Any) -> None:
         num_repeats = kwargs.get(ATTR_NUM_REPEATS, 1)
@@ -71,6 +64,6 @@ class VidaaRemote(VidaaEntity, RemoteEntity):
         for _ in range(num_repeats):
             for raw in commands:
                 code = self._resolve(raw)
-                await self.coordinator.tv.async_send_key(code)
+                await self.coordinator.async_command("async_send_key", code)
                 if delay:
                     await asyncio.sleep(delay)

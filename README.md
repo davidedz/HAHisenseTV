@@ -109,6 +109,8 @@ voice_up, voice_down, num_0 … num_9`
   app while pairing/using this integration if you hit issues.
 - Power-**on** from deep standby needs **Wake-on-LAN** (provide the MAC); the
   MQTT broker is not reachable when the TV is fully off.
+- A TV that cannot be reached on the network is shown as **off**. The entities
+  become *unavailable* only when the TV is reachable but refuses the connection.
 - The brand icon shown inside Home Assistant comes from the
   [home-assistant/brands](https://github.com/home-assistant/brands) repo; the
   included `icon.png` is used for GitHub/HACS and as a starting point for a

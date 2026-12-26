@@ -9,8 +9,8 @@ import voluptuous as vol
 from homeassistant.components.frontend import add_extra_js_url
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import Platform
-from homeassistant.core import HomeAssistant, ServiceCall
+from homeassistant.const import EVENT_HOMEASSISTANT_STOP, Platform
+from homeassistant.core import Event, HomeAssistant, ServiceCall
 from homeassistant.helpers import config_validation as cv, entity_registry as er
 from homeassistant.helpers.typing import ConfigType
 
@@ -50,7 +50,19 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Set up Hisense VIDAA TV from a config entry."""
     coordinator = VidaaCoordinator(hass, entry)
-    await coordinator.async_config_entry_first_refresh()
+    try:
+        await coordinator.async_config_entry_first_refresh()
+    except Exception:
+        # The TV accepts a single session: never leave a stray one behind.
+        await coordinator.async_shutdown_tv()
+        raise
+
+    async def _async_on_stop(_event: Event) -> None:
+        await coordinator.async_shutdown_tv()
+
+    entry.async_on_unload(
+        hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP, _async_on_stop)
+    )
 
     hass.data.setdefault(DOMAIN, {})[entry.entry_id] = coordinator
 
@@ -102,12 +114,12 @@ def _async_register_services(hass: HomeAssistant) -> None:
         if not code.upper().startswith("KEY_"):
             code = "KEY_" + code.upper()
         for coord in _resolve_coordinators(hass, call.data.get("entity_id")):
-            await coord.tv.async_send_key(code)
+            await coord.async_command("async_send_key", code)
 
     async def _handle_launch_app(call: ServiceCall) -> None:
         app = str(call.data[ATTR_APP]).strip()
         for coord in _resolve_coordinators(hass, call.data.get("entity_id")):
-            await coord.tv.async_launch_app(app)
+            await coord.async_command("async_launch_app", app)
 
     hass.services.async_register(
         DOMAIN,

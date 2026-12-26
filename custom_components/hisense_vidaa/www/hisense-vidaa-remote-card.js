@@ -9,7 +9,7 @@
  * See README.md for all options.
  */
 
-const CARD_VERSION = "1.2.0";
+const CARD_VERSION = "1.3.0";
 
 const I18N = {
   en: {
@@ -200,7 +200,8 @@ const STYLE = `
 
   /* TV off / unavailable */
   .remote:not(.on) .ctrl { opacity: .45; }
-  .remote.unavailable { pointer-events: none; opacity: .6; }
+  .remote.unavailable { opacity: .6; }
+  .remote.missing { pointer-events: none; }
 `;
 
 class HisenseVidaaRemoteCard extends HTMLElement {
@@ -446,6 +447,11 @@ class HisenseVidaaRemoteCard extends HTMLElement {
     this.dispatchEvent(new CustomEvent("haptic", { detail: "light", bubbles: true, composed: true }));
   }
 
+  _call(domain, service, data) {
+    // Home Assistant already shows failures to the user as a notification.
+    this._hass.callService(domain, service, data)?.catch?.(() => {});
+  }
+
   _fire(b, repeat = false) {
     const entity = this._config.entity;
     const hass = this._hass;
@@ -454,24 +460,24 @@ class HisenseVidaaRemoteCard extends HTMLElement {
     const act = b.dataset.act;
     switch (act) {
       case "key":
-        hass.callService("hisense_vidaa", "send_key", { entity_id: entity, key: b.dataset.key });
+        this._call("hisense_vidaa", "send_key", { entity_id: entity, key: b.dataset.key });
         break;
       case "power": {
         const on = hass.states[entity]?.state === "on";
-        hass.callService("media_player", on ? "turn_off" : "turn_on", { entity_id: entity });
+        this._call("media_player", on ? "turn_off" : "turn_on", { entity_id: entity });
         break;
       }
       case "app":
-        hass.callService("hisense_vidaa", "launch_app", { entity_id: entity, app: b.dataset.app });
+        this._call("hisense_vidaa", "launch_app", { entity_id: entity, app: b.dataset.app });
         break;
       case "source":
-        hass.callService("media_player", "select_source", { entity_id: entity, source: b.dataset.source });
+        this._call("media_player", "select_source", { entity_id: entity, source: b.dataset.source });
         break;
       case "input":
         this._toggleOverlay("input");
         break;
       case "pick":
-        hass.callService("media_player", "select_source", { entity_id: entity, source: b.dataset.source });
+        this._call("media_player", "select_source", { entity_id: entity, source: b.dataset.source });
         this._closeOverlay();
         break;
       case "close":
@@ -542,7 +548,9 @@ class HisenseVidaaRemoteCard extends HTMLElement {
     const isOn = state === "on" || state === "playing" || state === "paused" || state === "idle";
     const unavailable = !st || state === "unavailable";
     remote.classList.toggle("on", isOn && !unavailable);
+    // Stay usable while unavailable: a key press makes the integration reconnect.
     remote.classList.toggle("unavailable", unavailable);
+    remote.classList.toggle("missing", !st);
 
     const title = this._config.name ?? st?.attributes?.friendly_name ?? this._config.entity;
     const titleEl = this.shadowRoot.getElementById("title");

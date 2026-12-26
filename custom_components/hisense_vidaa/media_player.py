@@ -12,10 +12,8 @@ from homeassistant.components.media_player import (
     MediaPlayerState,
 )
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
-
-from vidaa.wol import send_wol
 
 from .const import DOMAIN, SOURCE_LABELS
 from .coordinator import VidaaCoordinator
@@ -64,46 +62,29 @@ class VidaaMediaPlayer(VidaaEntity, MediaPlayerEntity):
             label: key for key, label in SOURCE_LABELS.items()
         }
         self._app_sources: dict[str, str] = {}
+        self._update_source_lists()
 
-    async def async_added_to_hass(self) -> None:
-        """Query the TV once for its real input and app lists."""
-        await super().async_added_to_hass()
-        await self._async_refresh_source_list()
+    @callback
+    def _handle_coordinator_update(self) -> None:
+        self._update_source_lists()
+        super()._handle_coordinator_update()
 
-    async def _async_refresh_source_list(self) -> None:
-        tv = self.coordinator.tv
-        try:
-            sources = await tv.async_get_sources(timeout=5)
-            if sources:
-                hw: dict[str, str] = {}
-                for item in sources:
-                    if not isinstance(item, dict):
-                        continue
-                    name = (
-                        item.get("sourcename")
-                        or item.get("displayname")
-                        or item.get("sourceid")
-                    )
-                    sid = item.get("sourceid")
-                    if name and sid is not None:
-                        hw[str(name)] = str(sid)
-                if hw:
-                    self._hw_sources = hw
-        except Exception as err:  # noqa: BLE001
-            _LOGGER.debug("Could not fetch source list: %s", err)
-
-        try:
-            apps = await tv.async_get_apps(timeout=5)
-            if apps:
-                self._app_sources = {
-                    str(a.get("name")): str(a.get("name"))
-                    for a in apps
-                    if isinstance(a, dict) and a.get("name")
-                }
-        except Exception as err:  # noqa: BLE001
-            _LOGGER.debug("Could not fetch app list: %s", err)
-
-        self.async_write_ha_state()
+    def _update_source_lists(self) -> None:
+        """Use the real input and app lists once the TV has provided them."""
+        hw: dict[str, str] = {}
+        for item in self.coordinator.sources or []:
+            sid = item.get("sourceid")
+            name = item.get("sourcename") or item.get("displayname") or sid
+            if name and sid is not None:
+                hw[str(name)] = str(sid)
+        if hw:
+            self._hw_sources = hw
+        if self.coordinator.apps:
+            self._app_sources = {
+                str(app["name"]): str(app["name"])
+                for app in self.coordinator.apps
+                if app.get("name")
+            }
 
     # -- state ----------------------------------------------------------
     @property
@@ -132,35 +113,30 @@ class VidaaMediaPlayer(VidaaEntity, MediaPlayerEntity):
 
     # -- commands -------------------------------------------------------
     async def async_turn_on(self) -> None:
-        mac = self.coordinator.mac
-        if mac:
-            await self.hass.async_add_executor_job(send_wol, mac)
-        await self.coordinator.tv.async_power_on()
-        await self.coordinator.async_request_refresh()
+        await self.coordinator.async_turn_on()
 
     async def async_turn_off(self) -> None:
-        await self.coordinator.tv.async_power_off()
-        await self.coordinator.async_request_refresh()
+        await self.coordinator.async_turn_off()
 
     async def async_set_volume_level(self, volume: float) -> None:
-        await self.coordinator.tv.async_set_volume(int(round(volume * 100)))
+        await self.coordinator.async_command("async_set_volume", int(round(volume * 100)))
         await self.coordinator.async_request_refresh()
 
     async def async_volume_up(self) -> None:
-        await self.coordinator.tv.async_volume_up()
+        await self.coordinator.async_command("async_volume_up")
         await self.coordinator.async_request_refresh()
 
     async def async_volume_down(self) -> None:
-        await self.coordinator.tv.async_volume_down()
+        await self.coordinator.async_command("async_volume_down")
         await self.coordinator.async_request_refresh()
 
     async def async_mute_volume(self, mute: bool) -> None:
-        await self.coordinator.tv.async_mute()
+        await self.coordinator.async_command("async_mute")
         await self.coordinator.async_request_refresh()
 
     async def async_select_source(self, source: str) -> None:
         if source in self._hw_sources:
-            await self.coordinator.tv.async_set_source(self._hw_sources[source])
+            await self.coordinator.async_command("async_set_source", self._hw_sources[source])
             # The "TV" input is already active while a VIDAA app or the home
             # screen is on top of it, so switching to it does nothing visible.
             # Also open the live-TV channels app (e.g. "Canali DTV") if present.
@@ -171,24 +147,24 @@ class VidaaMediaPlayer(VidaaEntity, MediaPlayerEntity):
                 )
                 if live:
                     await asyncio.sleep(0.5)
-                    await self.coordinator.tv.async_launch_app(self._app_sources[live])
+                    await self.coordinator.async_command("async_launch_app", self._app_sources[live])
         elif source in self._app_sources:
-            await self.coordinator.tv.async_launch_app(self._app_sources[source])
+            await self.coordinator.async_command("async_launch_app", self._app_sources[source])
         else:
             _LOGGER.warning("Unknown source: %s", source)
         await self.coordinator.async_request_refresh()
 
     async def async_media_play(self) -> None:
-        await self.coordinator.tv.async_play()
+        await self.coordinator.async_command("async_play")
 
     async def async_media_pause(self) -> None:
-        await self.coordinator.tv.async_pause()
+        await self.coordinator.async_command("async_pause")
 
     async def async_media_stop(self) -> None:
-        await self.coordinator.tv.async_stop()
+        await self.coordinator.async_command("async_stop")
 
     async def async_media_next_track(self) -> None:
-        await self.coordinator.tv.async_send_key("KEY_CHANNELUP")
+        await self.coordinator.async_command("async_send_key", "KEY_CHANNELUP")
 
     async def async_media_previous_track(self) -> None:
-        await self.coordinator.tv.async_send_key("KEY_CHANNELDOWN")
+        await self.coordinator.async_command("async_send_key", "KEY_CHANNELDOWN")

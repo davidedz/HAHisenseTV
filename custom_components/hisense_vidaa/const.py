@@ -20,6 +20,9 @@ TOKEN_FILE: Final = "hisense_vidaa_tokens.json"
 # How often the coordinator polls the TV for state/volume.
 UPDATE_INTERVAL_SECONDS: Final = 20
 
+# hass.data key: consecutive authentication failures per config entry.
+DATA_AUTH_FAILURES: Final = "hisense_vidaa_auth_failures"
+
 PLATFORMS: Final = ["media_player", "remote"]
 
 # Lovelace card shipped with the integration.
