@@ -65,9 +65,12 @@ browser). Everything is configured from the UI:
    and the **status line** (e.g. "On · TV") independently.
 3. Set the number pad: collapsible (closed/open at start), **popup** (opens
    like the INPUT list) or hidden; optionally show the colour keys.
-4. Under **Inputs shown in the INPUT popup** pick only the inputs/apps you want
+4. Optionally pick a **power button script**: the power button then always runs
+   that script, whether the TV is on or off. Leave it empty for the standard
+   on/off behaviour.
+5. Under **Inputs shown in the INPUT popup** pick only the inputs/apps you want
    (leave empty for the TV's full list), renaming each and choosing an icon.
-5. Under **Quick-launch shortcuts** add, reorder or remove buttons. Each one has
+6. Under **Quick-launch shortcuts** add, reorder or remove buttons. Each one has
    a name, an icon (or short text), and an action: *Launch app*, *Select
    source* or *Send key*. **Restore defaults** brings back Netflix, Prime Video,
    Disney+ and YouTube.
@@ -76,7 +79,7 @@ The card has power with on/off status, D-pad + OK (hold to repeat),
 back/exit/home, an **INPUT** button that opens the full source list,
 volume/mute/channel, menu/info, play/pause/stop, rewind/forward/subtitles and a
 collapsible number pad. (YAML is still supported: `type:
-custom:hisense-vidaa-remote-card`, `entity`, `name`, `numpad`, `show_colors`,
+custom:hisense-vidaa-remote-card`, `entity`, `name`, `numpad`, `show_colors`, `power_script`,
 `sources` with `icon`/`text` plus one of `app`, `source`, `key`.)
 
 ## Services

@@ -9,7 +9,7 @@
  * See README.md for all options.
  */
 
-const CARD_VERSION = "1.3.0";
+const CARD_VERSION = "1.4.0";
 
 const I18N = {
   en: {
@@ -36,6 +36,7 @@ const I18N = {
     popup: "Popup (like the INPUT button)",
     show_title: "Show title",
     show_status: "Show status line (e.g. On · TV)",
+    power_script: "Power button script (empty = standard on/off)",
     close: "Close",
     inputs: "Inputs shown in the INPUT popup",
     inputs_hint: "Leave empty to show the full list from the TV.",
@@ -79,6 +80,7 @@ const I18N = {
     popup: "Popup (come il tasto INPUT)",
     show_title: "Mostra titolo",
     show_status: "Mostra riga di stato (es. Acceso · TV)",
+    power_script: "Script per il pulsante di accensione (vuoto = on/off standard)",
     close: "Chiudi",
     inputs: "Input mostrati nel popup INPUT",
     inputs_hint: "Lascia vuoto per mostrare tutta la lista della TV.",
@@ -463,6 +465,10 @@ class HisenseVidaaRemoteCard extends HTMLElement {
         this._call("hisense_vidaa", "send_key", { entity_id: entity, key: b.dataset.key });
         break;
       case "power": {
+        if (this._config.power_script) {
+          this._call("script", "turn_on", { entity_id: this._config.power_script });
+          break;
+        }
         const on = hass.states[entity]?.state === "on";
         this._call("media_player", on ? "turn_off" : "turn_on", { entity_id: entity });
         break;
@@ -741,6 +747,7 @@ class HisenseVidaaRemoteCardEditor extends HTMLElement {
       show_colors: "show_colors",
       show_title: "show_title",
       show_status: "show_status",
+      power_script: "power_script",
     };
     main.computeLabel = (s) => this._t(labels[s.name] || s.name);
     main.schema = [
@@ -763,10 +770,13 @@ class HisenseVidaaRemoteCardEditor extends HTMLElement {
         },
       },
       { name: "show_colors", selector: { boolean: {} } },
+      { name: "power_script", selector: { entity: { domain: "script" } } },
     ];
     main.addEventListener("value-changed", (ev) => {
       ev.stopPropagation();
-      this._emit({ ...this._config, ...ev.detail.value });
+      const config = { ...this._config, ...ev.detail.value };
+      if (!config.power_script) delete config.power_script;
+      this._emit(config);
     });
     this.appendChild(main);
 
